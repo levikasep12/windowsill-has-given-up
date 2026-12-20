@@ -1,53 +1,60 @@
 #!/usr/bin/env python3
-"""Write one line from a houseplant that has given up to entry.txt.
+"""Emit the houseplant's resignation, exactly one line of it.
 
-Stdlib only. The output directory comes from MAKEFUN_OUTPUT_DIR,
-then OUTPUT_DIR, then /output -- never from the current directory,
-so this runs identically from anywhere.
+Where the file lands is decided by the environment, never by
+whichever directory the caller happens to be standing in:
+MAKEFUN_OUTPUT_DIR wins, OUTPUT_DIR is the fallback, and /output
+is where things go when neither variable is set.
 """
 
-import os
-import sys
+from os import environ
 from pathlib import Path
+import sys
 
-# Revised: "planning around you" was vague. The recognizable truth is
-# that watering arrives as guilt, only once the leaves have drooped --
-# so the plant has quit the Sunday schedule, quit reaching for the
-# light, and learned to live on guilt-water delivered when it faints.
-LINE = (
+# The plant is done negotiating. Sundays were the promise, the
+# light was the hope, and both have been quietly withdrawn; what
+# remains is a watering can that only shows up out of guilt,
+# after the leaves have already folded in a small, theatrical faint.
+ENTRY = (
     "Keep your Sundays — I've stopped reaching for the light and "
     "learned to live on guilt-water, which only comes when I faint."
 )
+MAX_CHARS = 160
 
 
-def output_dir() -> Path:
-    for var in ("MAKEFUN_OUTPUT_DIR", "OUTPUT_DIR"):
-        value = os.environ.get(var)
-        if value:
-            return Path(value)
-    return Path("/output")
+def destination() -> Path:
+    chosen = environ.get("MAKEFUN_OUTPUT_DIR") or environ.get("OUTPUT_DIR")
+    return Path(chosen).expanduser() if chosen else Path("/output")
+
+
+def checked(text: str) -> str:
+    cleaned = text.strip()
+    if not cleaned:
+        raise ValueError("the entry is empty")
+    if "\n" in cleaned or "\r" in cleaned:
+        raise ValueError("the entry spills past a single line")
+    if len(cleaned) > MAX_CHARS:
+        raise ValueError(f"the entry runs to {len(cleaned)} characters")
+    return cleaned
 
 
 def main() -> int:
-    line = LINE.strip()
-    if not line or "\n" in line or "\r" in line:
-        print("error: entry must be exactly one non-empty line", file=sys.stderr)
-        return 1
-    if len(line) > 160:
-        print(f"error: entry is {len(line)} chars, limit is 160", file=sys.stderr)
+    try:
+        line = checked(ENTRY)
+    except ValueError as problem:
+        print(f"refusing to write: {problem}", file=sys.stderr)
         return 1
 
-    target_dir = output_dir()
-    target_dir.mkdir(parents=True, exist_ok=True)
-    target = target_dir / "entry.txt"
-    payload = (line + "\n").encode("utf-8")
-    target.write_bytes(payload)
+    folder = destination()
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / "entry.txt"
+    blob = f"{line}\n".encode("utf-8")
+    target.write_bytes(blob)
 
-    # Read back and verify byte-for-byte before claiming success.
-    if target.read_bytes() != payload:
-        print("error: read-back verification failed", file=sys.stderr)
+    if target.read_bytes() != blob:
+        print("refusing to trust a file that changed underfoot", file=sys.stderr)
         return 1
-    print(f"wrote {target} ({len(line)} chars)")
+    print(f"{target} now holds the resignation ({len(line)} characters)")
     return 0
 
 
